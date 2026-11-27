@@ -51,6 +51,29 @@ select{flex:1;min-width:120px}
 .nav button{flex:1}
 .done{text-align:center;padding:40px 20px;background:var(--panel);border-radius:20px;width:100%;max-width:520px}
 .small{font-size:13px;color:var(--muted)}
+.modes{width:100%;max-width:520px;display:flex;gap:6px;margin:6px 0 0;background:var(--panel);padding:4px;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.modes button{flex:1;box-shadow:none;background:transparent;font-weight:600}
+.modes button.on{background:var(--accent);color:#fff}
+[hidden]{display:none!important}
+.stage>.card,.stage>.mcard,.stage>.done{height:100%}
+.mcard{width:100%;border-radius:20px;background:var(--front);color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.18);
+  display:flex;flex-direction:column;padding:22px 20px 34px;position:relative;cursor:pointer;overflow:auto;user-select:none}
+.mcard .lang{position:static;margin-bottom:6px}
+.mname{font-size:clamp(22px,6vw,32px);font-weight:700;line-height:1.2;text-align:center;margin:8px 0 14px;word-break:break-word}
+.rows{display:flex;flex-direction:column;gap:8px}
+.row{display:flex;gap:10px;align-items:flex-start;background:rgba(255,255,255,.12);border-radius:12px;padding:9px 12px;
+  font-size:16px;line-height:1.35;transition:background .2s}
+.row b{flex:0 0 22px;font-size:15px;opacity:.85}
+.row .v{flex:1}
+.row.shown{background:rgba(10,165,184,.55)}
+.row:not(.shown) .v{opacity:.5}
+.mcard .hint{left:0;right:0;text-align:center}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:20px;z-index:10}
+.modal .box{background:var(--panel);color:var(--ink);border-radius:16px;padding:18px 20px;width:100%;max-width:380px;max-height:85vh;overflow:auto}
+.modal table{width:100%;border-collapse:collapse;margin:6px 0 12px}
+.modal td{padding:5px 4px;border-bottom:1px solid rgba(127,127,127,.2);font-size:15px}
+.modal td:first-child{font-weight:700;width:70px}
+.modal button{width:100%}
 </style>
 </head>
 <body>
@@ -869,10 +892,54 @@ ictus in anamnesi ; ACMP v anamnéze ; Sada 17 (801–805)
 `;
 </script>
 
+<script>
+/* ===== SVALY (IZÚF) =====
+   Jeden řádek = jeden sval:  název ; inervace ; začátek ; úpon ; funkce ; skupina
+   Řádky začínající # se ignorují. */
+const MUSCLES = `
+# Hlava a obličej – mm. faciales (mimické svaly), všechny n. facialis (VII)
+m. frontalis ; n. facialis (VII) ; galea aponeurotica ; kůže obočí ; cr. posun kůže čela (vodorovná vráska) ; Mimické svaly
+m. occipitalis ; n. facialis (VII) ; linea nuchae superior ; galea aponeurotica ; ca. posun galea aponeurotica ; Mimické svaly
+m. orbicularis oculi ; n. facialis (VII) ; proc. frontalis ; laterální kůže očnice ; zavírání očí, odtok slz ; Mimické svaly
+m. corrugator supercilii ; n. facialis (VII) ; arcus superciliaris med. ; kůže obočí ; mračení (svislá vráska) ; Mimické svaly
+m. nasalis ; n. facialis (VII) ; maxilla ; hřbet nosu ; zužuje/rozšiřuje nosní dírky ; Mimické svaly
+m. depressor septi nasi ; n. facialis (VII) ; maxilla nad řezáky ; septum nasi ; stahuje philtrum dolů ; Mimické svaly
+m. levator labii superioris alaeque nasi ; n. facialis (VII) ; proc. frontalis ; horní ret a křídlo nosu ; zvedá horní ret a křídlo nosu ; Mimické svaly
+m. orbicularis oris ; n. facialis (VII) ; ústní koutky ; kůže rtů ; uzavírá a špulí rty ; Mimické svaly
+m. zygomaticus minor ; n. facialis (VII) ; os zygomaticum ; horní ret ; zvedá horní ret (úsměv) ; Mimické svaly
+m. zygomaticus major ; n. facialis (VII) ; os zygomaticum ; ústní koutek ; úsměv ; Mimické svaly
+m. levator labii superioris ; n. facialis (VII) ; maxilla pod očnicí ; horní ret ; zvedá horní ret ; Mimické svaly
+m. levator anguli oris ; n. facialis (VII) ; maxilla – fs. canina ; ústní koutek ; zvedá koutky úst ; Mimické svaly
+m. depressor anguli oris ; n. facialis (VII) ; mandibula ; ústní koutek ; stahuje koutky úst ; Mimické svaly
+m. risorius ; n. facialis (VII) ; fascia masseterica ; ústní koutek ; táhne koutky úst lat. ; Mimické svaly
+m. depressor labii inferioris ; n. facialis (VII) ; mandibula ; dolní ret ; stahuje dolní ret ; Mimické svaly
+m. mentalis ; n. facialis (VII) ; mandibula pod řezáky ; kůže brady ; krčí kůži brady, vysouvá dolní ret ; Mimické svaly
+m. buccinator ; n. facialis (VII) ; maxilla a mandibula ; ústní koutek ; drží líce u čelisti, pomáhá při žvýkání ; Mimické svaly
+m. platysma ; n. facialis (VII) ; fascie horní části hrudníku ; mandibula a kůže kolem ; stahuje koutky pusy ; Mimické svaly
+# Hlava – mm. masticatorii (žvýkací svaly), všechny n. trigeminus (V)
+m. masseter ; n. mandibularis (V3) ; arcus zygomaticus ; tuberositas masseterica mandibulae ; elevace a protrakce mandibuly ; Žvýkací svaly
+m. temporalis ; n. mandibularis (V3) ; fs. temporalis ; proc. coronoideus mandibulae ; elevace a retrakce mandibuly ; Žvýkací svaly
+m. pterygoideus lateralis ; n. mandibularis (V3) ; lamina lateralis ; fovea pterygoidea ; protrakce, pomocná deprese mandibuly, jednostranně posun na opačnou stranu ; Žvýkací svaly
+m. pterygoideus medialis ; n. mandibularis (V3) ; tuber maxillae a fossa pterygoidea ; tub. pterygoidea ; elevace, protrakce, při jednostranné kontrakci posun mandibuly na opačnou stranu ; Žvýkací svaly
+`;
+const LEGEND = [
+  ['IZÚF','inervace, začátek, úpon, funkce'],
+  ['Px','proximálně'],['Ds','distálně'],['Dr','dorsálně'],['Vt','ventrálně'],
+  ['Ca','kaudálně'],['Cr','kraniálně'],['Med','mediálně / mediální / medialis'],['Lat','laterálně'],
+  ['proc.','processus'],['fs.','fossa'],['tub.','tuberositas']
+];
+</script>
+
 <header>
   <h1>Latina kartičky</h1>
   <button id="dirBtn" class="primary">LA → CZ</button>
+  <button id="legendBtn" class="primary" hidden>Zkratky</button>
 </header>
+
+<div class="modes">
+  <button id="modeWords">Slovíčka</button>
+  <button id="modeMuscles">Svaly</button>
+</div>
 
 <div class="controls">
   <select id="lesson"></select>
@@ -889,6 +956,18 @@ ictus in anamnesi ; ACMP v anamnéze ; Sada 17 (801–805)
     <div class="face front"><span class="lang" id="langF"></span><div class="word" id="wordF"></div><span class="hint">klepni pro otočení</span></div>
     <div class="face back"><span class="lang" id="langB"></span><div class="word" id="wordB"></div></div>
   </div>
+  <div class="mcard" id="mcard" hidden>
+    <span class="lang" id="mGroup"></span>
+    <div class="mname" id="mName"></div>
+    <div class="rows">
+      <div class="row" data-k="0"><b>I</b><span class="v"></span></div>
+      <div class="row" data-k="1"><b>Z</b><span class="v"></span></div>
+      <div class="row" data-k="2"><b>Ú</b><span class="v"></span></div>
+      <div class="row" data-k="3"><b>F</b><span class="v"></span></div>
+    </div>
+    <span class="hint" id="mHint"></span>
+  </div>
+  <div class="done" id="done" hidden><h2>🎉 Hotovo</h2><p id="doneText"></p></div>
 </div>
 
 <div class="answer">
@@ -901,56 +980,102 @@ ictus in anamnesi ; ACMP v anamnéze ; Sada 17 (801–805)
 </div>
 <p class="small">Pokrok se ukládá jen v tomto prohlížeči.</p>
 
+<div class="modal" id="legend" hidden>
+  <div class="box">
+    <h3 style="margin:0 0 4px">Zkratky</h3>
+    <table id="legendTable"></table>
+    <button class="primary" id="legendClose">Zavřít</button>
+  </div>
+</div>
+
 <script>
-const all = WORDS.split('\n').map(l=>l.trim()).filter(l=>l && !l.startsWith('#')).map(l=>{
-  const [la,cz,lesson] = l.split(';').map(s=>(s||'').trim());
-  return {la, cz, lesson: lesson || 'Bez lekce', id: la+'|'+cz};
-}).filter(w=>w.la && w.cz);
+const parse=(txt,n)=>txt.split('\n').map(l=>l.trim()).filter(l=>l && !l.startsWith('#')).map(l=>{
+  const p=l.split(';').map(s=>(s||'').trim()); while(p.length<n) p.push(''); return p;
+});
+const WORDS_ALL = parse(WORDS,3).map(([la,cz,lesson])=>({la,cz,lesson:lesson||'Bez lekce',id:la+'|'+cz})).filter(w=>w.la&&w.cz);
+const MUSCLES_ALL = parse(MUSCLES,6).map(([name,i,z,u,f,group])=>({name,f:[i,z,u,f],lesson:group||'Ostatní',id:'sval|'+name})).filter(m=>m.name);
 
 const store = {
   get(k,d){try{const v=localStorage.getItem('latina_'+k);return v?JSON.parse(v):d}catch(e){return d}},
   set(k,v){try{localStorage.setItem('latina_'+k,JSON.stringify(v))}catch(e){}}
 };
-let known = store.get('known',{});      // id -> true/false
+// Slovíčka používají původní klíče (known, lesson), aby zůstal dosavadní pokrok
+const MODES = {
+  words:  {all:WORDS_ALL,   kKnown:'known',       kLesson:'lesson',       allLabel:'Všechny lekce',   doneWord:'slovíčka'},
+  muscles:{all:MUSCLES_ALL, kKnown:'svaly_known', kLesson:'svaly_lesson', allLabel:'Všechny skupiny', doneWord:'svaly'}
+};
+let mode = store.get('mode','words'); if(!MODES[mode]) mode='words';
+let known = {};
 let dirLaCz = store.get('dir',true);
 let onlyBad = false;
-let deck = [], i = 0;
+let deck = [], i = 0, reveal = 0;
 
 const $ = id=>document.getElementById(id);
-const card=$('card');
-
-// lekce
-const lessons=[...new Set(all.map(w=>w.lesson))];
-$('lesson').innerHTML='<option value="*">Všechny lekce</option>'+lessons.map(l=>`<option>${l}</option>`).join('');
-$('lesson').value=store.get('lesson','*');
-if(![...$('lesson').options].some(o=>o.value===$('lesson').value)) $('lesson').value='*';
+const card=$('card'), mcard=$('mcard');
+const M=()=>MODES[mode];
 
 function shuffle(a){for(let j=a.length-1;j>0;j--){const k=Math.floor(Math.random()*(j+1));[a[j],a[k]]=[a[k],a[j]]}return a}
 
+function setMode(m){
+  mode=m; store.set('mode',m);
+  known=store.get(M().kKnown,{});
+  const lessons=[...new Set(M().all.map(w=>w.lesson))];
+  const sel=$('lesson');
+  sel.innerHTML='';
+  const o0=document.createElement('option'); o0.value='*'; o0.textContent=M().allLabel; sel.appendChild(o0);
+  lessons.forEach(l=>{const o=document.createElement('option'); o.value=l; o.textContent=l; sel.appendChild(o)});
+  sel.value=store.get(M().kLesson,'*');
+  if(![...sel.options].some(o=>o.value===sel.value)) sel.value='*';
+  $('modeWords').classList.toggle('on',mode==='words');
+  $('modeMuscles').classList.toggle('on',mode==='muscles');
+  $('dirBtn').hidden = mode!=='words';
+  $('legendBtn').hidden = mode!=='muscles';
+  card.hidden = mode!=='words';
+  mcard.hidden = mode!=='muscles';
+  build(true);
+}
+
 function build(doShuffle){
   const l=$('lesson').value;
-  deck=all.filter(w=>(l==='*'||w.lesson===l)&&(!onlyBad||known[w.id]!==true));
+  deck=M().all.filter(w=>(l==='*'||w.lesson===l)&&(!onlyBad||known[w.id]!==true));
   if(doShuffle) shuffle(deck);
   i=0; render();
 }
 
+function renderMuscle(w){
+  $('mGroup').textContent=w.lesson;
+  $('mName').textContent=w.name;
+  mcard.querySelectorAll('.row').forEach((r,k)=>{
+    const show=k<reveal;
+    r.classList.toggle('shown',show);
+    r.querySelector('.v').textContent=show?(w.f[k]||'—'):'· · ·';
+  });
+  const next=['inervace','začátek','úpon','funkce'][reveal];
+  $('mHint').textContent=next?`klepni: ${next}`:'ohodnoť se: Umím / Neumím';
+}
+
 function render(){
   card.classList.remove('flipped');
+  reveal=0;
   $('dirBtn').textContent=dirLaCz?'LA → CZ':'CZ → LA';
   $('onlyBad').classList.toggle('on',onlyBad);
   const l=$('lesson').value;
-  const scope=all.filter(w=>l==='*'||w.lesson===l);
+  const scope=M().all.filter(w=>l==='*'||w.lesson===l);
   const ok=scope.filter(w=>known[w.id]===true).length;
   $('score').textContent=`Umím ${ok} / ${scope.length}`;
   $('barFill').style.width=scope.length?(ok/scope.length*100)+'%':'0';
-  if(!deck.length){
+  const empty=!deck.length;
+  $('done').hidden=!empty;
+  card.hidden = empty || mode!=='words';
+  mcard.hidden = empty || mode!=='muscles';
+  if(empty){
     $('pos').textContent='';
-    $('stage').innerHTML=`<div class="done"><h2>🎉 Hotovo</h2><p>${onlyBad?'Všechna slovíčka v této lekci umíš.':'Žádná slovíčka.'}</p></div>`;
+    $('doneText').textContent=onlyBad?`Všechny ${M().doneWord} tady umíš.`:`Žádné ${M().doneWord}.`;
     return;
   }
-  if(!$('card')){location.reload();return}
   const w=deck[i];
   $('pos').textContent=`Karta ${i+1} / ${deck.length}`;
+  if(mode==='muscles'){ renderMuscle(w); return; }
   setTimeout(()=>{ // počkej na otočení zpět, ať se odpověď nemihne
     $('langF').textContent=dirLaCz?'Latina':'Čeština';
     $('langB').textContent=dirLaCz?'Čeština':'Latina';
@@ -962,7 +1087,7 @@ function render(){
 
 function mark(v){
   if(!deck.length) return;
-  known[deck[i].id]=v; store.set('known',known);
+  known[deck[i].id]=v; store.set(M().kKnown,known);
   if(onlyBad && v){ deck.splice(i,1); if(i>=deck.length) i=0; render(); }
   else next();
 }
@@ -970,6 +1095,7 @@ function next(){ if(!deck.length) return; i=(i+1)%deck.length; render(); }
 function prev(){ if(!deck.length) return; i=(i-1+deck.length)%deck.length; render(); }
 
 card.addEventListener('click',()=>card.classList.toggle('flipped'));
+mcard.addEventListener('click',()=>{ if(reveal<4){reveal++; renderMuscle(deck[i]);} });
 $('yesBtn').onclick=()=>mark(true);
 $('noBtn').onclick=()=>mark(false);
 $('nextBtn').onclick=next;
@@ -977,8 +1103,17 @@ $('prevBtn').onclick=prev;
 $('shuffleBtn').onclick=()=>build(true);
 $('dirBtn').onclick=()=>{dirLaCz=!dirLaCz;store.set('dir',dirLaCz);render()};
 $('onlyBad').onclick=()=>{onlyBad=!onlyBad;build(true)};
-$('lesson').onchange=()=>{store.set('lesson',$('lesson').value);build(true)};
-$('resetBtn').onclick=()=>{if(confirm('Smazat celý pokrok?')){known={};store.set('known',known);build(true)}};
+$('lesson').onchange=()=>{store.set(M().kLesson,$('lesson').value);build(true)};
+$('resetBtn').onclick=()=>{if(confirm(mode==='words'?'Smazat pokrok u slovíček?':'Smazat pokrok u svalů?')){known={};store.set(M().kKnown,known);build(true)}};
+$('modeWords').onclick=()=>{ if(mode!=='words'){onlyBad=false;setMode('words')} };
+$('modeMuscles').onclick=()=>{ if(mode!=='muscles'){onlyBad=false;setMode('muscles')} };
+
+// zkratky
+$('legendTable').innerHTML='';
+LEGEND.forEach(([a,b])=>{const tr=document.createElement('tr');const t1=document.createElement('td');t1.textContent=a;const t2=document.createElement('td');t2.textContent=b;tr.append(t1,t2);$('legendTable').appendChild(tr)});
+$('legendBtn').onclick=()=>{$('legend').hidden=false};
+$('legendClose').onclick=()=>{$('legend').hidden=true};
+$('legend').addEventListener('click',e=>{if(e.target.id==='legend')$('legend').hidden=true});
 
 // swipe na mobilu
 let sx=null;
@@ -986,7 +1121,7 @@ $('stage').addEventListener('touchstart',e=>sx=e.touches[0].clientX,{passive:tru
 $('stage').addEventListener('touchend',e=>{if(sx===null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;
   if(Math.abs(dx)>60){dx<0?next():prev()}},{passive:true});
 
-build(true);
+setMode(mode);
 </script>
 </body>
 </html>
