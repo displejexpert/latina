@@ -74,6 +74,18 @@ select{flex:1;min-width:120px}
 .modal td{padding:5px 4px;border-bottom:1px solid rgba(127,127,127,.2);font-size:15px}
 .modal td:first-child{font-weight:700;width:70px}
 .modal button{width:100%}
+.animBtn{position:absolute;top:12px;right:12px;padding:6px 10px;font-size:13px;font-weight:600;background:rgba(255,255,255,.22);color:#fff;box-shadow:none;z-index:2}
+.modal .abox{max-width:520px;padding:14px 16px}
+.ahead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-size:17px}
+.modal .ahead button{padding:6px 12px;width:auto;flex:0 0 auto}
+#aSvg{width:100%;height:auto;max-height:48vh;display:block;border-radius:12px;cursor:pointer;touch-action:manipulation}
+.anote{margin:6px 0 4px;text-align:center}
+.alist{display:flex;flex-direction:column;gap:6px;margin:8px 0 12px}
+.arow{display:flex;gap:8px;align-items:flex-start;font-size:15px;line-height:1.35;opacity:.2;transition:opacity .35s}
+.arow.on{opacity:1}
+.badge{flex:0 0 22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff}
+.abtns{display:flex;gap:8px}.abtns button{flex:1}
+.abtns button:disabled{opacity:.45;cursor:default}
 </style>
 </head>
 <body>
@@ -957,6 +969,7 @@ const LEGEND = [
     <div class="face back"><span class="lang" id="langB"></span><div class="word" id="wordB"></div></div>
   </div>
   <div class="mcard" id="mcard" hidden>
+    <button class="animBtn" id="animBtn" hidden>▶ Animace</button>
     <span class="lang" id="mGroup"></span>
     <div class="mname" id="mName"></div>
     <div class="rows">
@@ -987,6 +1000,164 @@ const LEGEND = [
     <button class="primary" id="legendClose">Zavřít</button>
   </div>
 </div>
+
+<div class="modal" id="anim" hidden>
+  <div class="box abox">
+    <div class="ahead"><b id="aName"></b><button id="aClose" aria-label="Zavřít">✕</button></div>
+    <svg id="aSvg" viewBox="20 20 285 325" role="img" aria-label="Schéma svalu"></svg>
+    <p class="small anote">Zjednodušené schéma, polohy jsou orientační. Klepni na obrázek nebo na „Stáhnout sval“.</p>
+    <div class="alist">
+      <div class="arow" id="aRowI"><span class="badge" style="background:#d9a400">I</span><span id="aTxtI"></span></div>
+      <div class="arow" id="aRowZ"><span class="badge" style="background:#0a9bb0">Z</span><span id="aTxtZ"></span></div>
+      <div class="arow" id="aRowU"><span class="badge" style="background:#6a2fa0">Ú</span><span id="aTxtU"></span></div>
+      <div class="arow" id="aRowF"><span class="badge" style="background:#1f9d55">F</span><span id="aTxtF"></span></div>
+    </div>
+    <div class="abtns"><button class="primary" id="aPlay">▶ Stáhnout sval</button><button id="aReplay">↻ Znovu</button></div>
+  </div>
+</div>
+
+<script>
+/* ===== ANIMACE SVALŮ (zjednodušené schéma, pohled z boku) ===== */
+const ANIM = {
+  'm. zygomaticus major': {kind:'zyg',   facial:true,  nerve:[[214,224],[200,220],[172,204],[140,190],[109,193]]},
+  'm. orbicularis oculi': {kind:'oculi', facial:true,  nerve:[[214,224],[200,220],[182,190],[150,142],[118,135]]},
+  'm. masseter':          {kind:'mass',  facial:false, nerve:[[189,185],[184,205],[177,221],[171,236]]}
+};
+const Anim = (()=>{
+  const FB = [ // slabě kreslené větve n. facialis
+    [[214,224],[200,220]],
+    [[200,220],[182,190],[150,142],[118,135]],
+    [[200,220],[175,198],[145,170],[120,158]],
+    [[200,220],[172,204],[140,190],[109,193]],
+    [[200,220],[160,222],[115,220],[92,224]],
+    [[200,220],[182,250],[135,268],[90,264]],
+    [[200,220],[188,262],[178,305]]
+  ];
+  const U = [[66,226],[57,216],[64,203],[50,196],[43,186],[50,175],[62,158],[75,138],[70,124],[76,95],[100,52],[160,30],[235,44],[280,95],[290,150],[280,205],[262,255],[258,345]];
+  const L = [[66,229],[57,239],[66,252],[61,268],[70,286],[100,295],[130,300]];
+  const MAND = [[66,262],[70,284],[110,292],[182,272],[194,258],[200,212],[203,203],[195,205],[183,216],[168,197],[160,214],[150,244],[86,250],[70,252]];
+  const ZYGB = [[108,160],[128,156],[142,174],[200,181],[201,191],[140,190],[116,187]];
+  const C0 = [80,229];
+  const COL = {I:'#d9a400', Z:'#0a9bb0', U:'#6a2fa0', F:'#1f9d55'};
+  const NS = 'http://www.w3.org/2000/svg';
+
+  function spline(p){
+    let d = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
+    for(let i=0;i<p.length-1;i++){
+      const p0=p[i-1]||p[i], p1=p[i], p2=p[i+1], p3=p[i+2]||p[i+1];
+      const c1=[p1[0]+(p2[0]-p0[0])/6, p1[1]+(p2[1]-p0[1])/6];
+      const c2=[p2[0]-(p3[0]-p1[0])/6, p2[1]-(p3[1]-p1[1])/6];
+      d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+    }
+    return d;
+  }
+  const poly = p => 'M'+p.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' L')+' Z';
+  function rot(p,o){ const a=-o, dx=p[0]-200, dy=p[1]-205, c=Math.cos(a), s=Math.sin(a); return [200+dx*c-dy*s, 205+dx*s+dy*c]; }
+  const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
+  const ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2;
+  const clamp=x=>Math.max(0,Math.min(1,x));
+
+  let svg, el={}, cur=null, w=null, t0=0, cStart=null, raf=null;
+
+  function mk(tag, attrs, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); (parent||svg).appendChild(e); return e; }
+  function badge(letter, color){
+    const g=mk('g',{opacity:0}); mk('circle',{r:7.5,fill:color,stroke:'#fff','stroke-width':1.5},g);
+    const tx=mk('text',{'text-anchor':'middle','dominant-baseline':'central','font-size':9,'font-weight':700,fill:'#fff','font-family':'system-ui,sans-serif'},g); tx.textContent=letter; return g;
+  }
+  function build(){
+    svg=document.getElementById('aSvg'); svg.innerHTML='';
+    mk('rect',{x:20,y:20,width:285,height:325,fill:'#f6f3f9'});
+    el.skin=mk('path',{fill:'#f3dccb',stroke:'#c49a80','stroke-width':1.5,'stroke-linejoin':'round'});
+    el.ear=mk('ellipse',{cx:216,cy:190,rx:12,ry:24,fill:'#f0d3c0',stroke:'#c49a80','stroke-width':1.3});
+    mk('path',{d:'M221 172 Q209 190 218 207',fill:'none',stroke:'#c49a80','stroke-width':1.2});
+    el.zygb=mk('path',{d:poly(ZYGB),fill:'#ebe5d6',stroke:'#b9ad95','stroke-width':1,opacity:.75});
+    el.mand=mk('path',{fill:'#ebe5d6',stroke:'#b9ad95','stroke-width':1,opacity:.75});
+    el.eyeW=mk('path',{fill:'#fff',stroke:'#7a5a4a','stroke-width':1.4});
+    el.iris=mk('ellipse',{cx:91,cy:146,rx:3.2,ry:3.2,fill:'#4b3a5a'});
+    el.brow=mk('path',{fill:'none',stroke:'#6b4b3a','stroke-width':3,'stroke-linecap':'round'});
+    mk('path',{d:'M54 197 Q59 192 64 197',fill:'none',stroke:'#b07f68','stroke-width':1.3});
+    el.mouthIn=mk('path',{fill:'#7a2e3a'});
+    el.lipU=mk('path',{fill:'none',stroke:'#a0525a','stroke-width':1.6,'stroke-linecap':'round'});
+    el.lipL=mk('path',{fill:'none',stroke:'#a0525a','stroke-width':1.6,'stroke-linecap':'round'});
+    el.faint=mk('g',{fill:'none',stroke:'#e8c766','stroke-width':1.4,opacity:.55});
+    FB.forEach(b=>mk('path',{d:spline(b)},el.faint));
+    el.muscle=mk('g',{});
+    el.nerve=mk('path',{fill:'none',stroke:COL.I,'stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'});
+    el.bI=badge('I',COL.I); el.bZ=badge('Z',COL.Z); el.bU=badge('Ú',COL.U); el.bF=badge('F',COL.F);
+  }
+
+  function draw(now){
+    const A=ANIM[w.name], e=now-t0;
+    // stažení
+    let t=0;
+    if(cStart!==null){ const c=now-cStart;
+      t = c<600?ease(c/600): c<1200?1: c<1900?1-ease((c-1200)/700): 0;
+      if(c>=1900) cStart=null; }
+    let jaw=0, cor=C0, eye=1, brow=0;
+    if(A.kind==='zyg') cor=[C0[0]+11*t, C0[1]-12*t];
+    if(A.kind==='oculi'){ eye=1-t; brow=2.5*t; }
+    if(A.kind==='mass') jaw=0.15*(1-t);
+    // hlava
+    const out=[[126,345], ...L.slice().reverse().map(p=>rot(p,jaw)), ...U];
+    el.skin.setAttribute('d', spline(out)+' L126,345 Z');
+    el.mand.setAttribute('d', poly(MAND.map(p=>rot(p,jaw))));
+    el.eyeW.setAttribute('d', `M86,146 Q96,${(146-9*eye).toFixed(1)} 107,145 Q96,${(146+6*eye).toFixed(1)} 86,146 Z`);
+    el.iris.setAttribute('ry', (3.2*eye).toFixed(2)); el.iris.setAttribute('opacity', eye>.15?1:0);
+    el.brow.setAttribute('d', `M80,${128+brow} Q96,${121+brow} 114,${126+brow}`);
+    const sl=rot([66,229],jaw);
+    el.mouthIn.setAttribute('d', poly([[66,226],cor,sl]));
+    el.lipU.setAttribute('d', `M66,226 L${cor[0]},${cor[1]}`);
+    el.lipL.setAttribute('d', `M${sl[0]},${sl[1]} L${cor[0]},${cor[1]}`);
+    el.faint.style.display = A.facial?'':'none';
+    // sval
+    const mOn = e>2600 ? 1 : 0.35, g=el.muscle; g.innerHTML='';
+    g.setAttribute('opacity', mOn);
+    let Zp, Up, Fp;
+    if(A.kind==='zyg'){
+      const O=[124,172], I=cor, wd=8+4*t, dx=I[0]-O[0], dy=I[1]-O[1], ln=Math.hypot(dx,dy), n=[-dy/ln,dx/ln];
+      mk('line',{x1:O[0],y1:O[1],x2:I[0],y2:I[1],stroke:'#c0392b','stroke-width':wd,'stroke-linecap':'round'},g);
+      [-1,1].forEach(s=>mk('line',{x1:O[0]+n[0]*s*wd*.22,y1:O[1]+n[1]*s*wd*.22,x2:I[0]+n[0]*s*wd*.22,y2:I[1]+n[1]*s*wd*.22,stroke:'#f1948a','stroke-width':.8},g));
+      Zp=O; Up=I; Fp=[97,184];
+    } else if(A.kind==='oculi'){
+      const rx=25-3*t, ry=20-3*t;
+      mk('ellipse',{cx:97,cy:146,rx,ry,fill:'none',stroke:'#c0392b','stroke-width':7+2*t},g);
+      mk('ellipse',{cx:97,cy:146,rx,ry,fill:'none',stroke:'#f1948a','stroke-width':.8,'stroke-dasharray':'3 3'},g);
+      Zp=[97-rx-1,151]; Up=[97+rx+1,147]; Fp=[97,146-ry-12];
+    } else {
+      const P=[[138,186],[188,189],rot([189,268],jaw),rot([161,262],jaw)];
+      mk('path',{d:poly(P),fill:'#c0392b',opacity:.92},g);
+      for(let k=1;k<5;k++){ const a=lerp(P[0],P[1],k/5), b=lerp(P[3],P[2],k/5);
+        mk('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#f1948a','stroke-width':.8},g); }
+      Zp=[158,187.5]; Up=rot([175,265],jaw); Fp=[140,232];
+    }
+    // nerv – postupné vykreslení
+    const nl=el.nerve.getTotalLength(), np=clamp((e-200)/1200);
+    el.nerve.setAttribute('stroke-dasharray', nl); el.nerve.setAttribute('stroke-dashoffset', nl*(1-np));
+    const place=(b,p,show)=>{ b.setAttribute('transform',`translate(${p[0].toFixed(1)},${p[1].toFixed(1)})`); b.setAttribute('opacity',show?1:0); };
+    place(el.bI, A.nerve[0], e>200);
+    place(el.bZ, Zp, e>1500);
+    place(el.bU, Up, e>2100);
+    place(el.bF, Fp, e>3000);
+    ['I','Z','U','F'].forEach((k,ix)=>document.getElementById('aRow'+k).classList.toggle('on', e>[200,1500,2100,3000][ix]));
+    document.getElementById('aPlay').disabled = e<3000;
+    raf=requestAnimationFrame(draw);
+  }
+
+  function open(m){
+    w=m; if(!svg) build();
+    document.getElementById('aName').textContent=m.name;
+    el.nerve.setAttribute('d', spline(ANIM[m.name].nerve));
+    ['I','Z','U','F'].forEach((k,ix)=>document.getElementById('aTxt'+k).textContent=m.f[ix]||'—');
+    document.getElementById('anim').hidden=false;
+    t0=performance.now(); cStart=null;
+    cancelAnimationFrame(raf); raf=requestAnimationFrame(draw);
+  }
+  function close(){ document.getElementById('anim').hidden=true; cancelAnimationFrame(raf); raf=null; }
+  function contract(){ if(performance.now()-t0>=3000) cStart=performance.now(); }
+  function replay(){ t0=performance.now(); cStart=null; }
+  return {open, close, contract, replay};
+})();
+</script>
 
 <script>
 const parse=(txt,n)=>txt.split('\n').map(l=>l.trim()).filter(l=>l && !l.startsWith('#')).map(l=>{
@@ -1045,6 +1216,7 @@ function build(doShuffle){
 function renderMuscle(w){
   $('mGroup').textContent=w.lesson;
   $('mName').textContent=w.name;
+  $('animBtn').hidden=!ANIM[w.name];
   mcard.querySelectorAll('.row').forEach((r,k)=>{
     const show=k<reveal;
     r.classList.toggle('shown',show);
@@ -1107,6 +1279,14 @@ $('lesson').onchange=()=>{store.set(M().kLesson,$('lesson').value);build(true)};
 $('resetBtn').onclick=()=>{if(confirm(mode==='words'?'Smazat pokrok u slovíček?':'Smazat pokrok u svalů?')){known={};store.set(M().kKnown,known);build(true)}};
 $('modeWords').onclick=()=>{ if(mode!=='words'){onlyBad=false;setMode('words')} };
 $('modeMuscles').onclick=()=>{ if(mode!=='muscles'){onlyBad=false;setMode('muscles')} };
+
+// animace
+$('animBtn').addEventListener('click',e=>{e.stopPropagation(); if(deck.length) Anim.open(deck[i]);});
+$('aClose').onclick=()=>Anim.close();
+$('aPlay').onclick=()=>Anim.contract();
+$('aReplay').onclick=()=>Anim.replay();
+$('aSvg').addEventListener('click',()=>Anim.contract());
+$('anim').addEventListener('click',e=>{if(e.target.id==='anim')Anim.close()});
 
 // zkratky
 $('legendTable').innerHTML='';
