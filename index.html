@@ -57,12 +57,13 @@ select{flex:1;min-width:120px}
 [hidden]{display:none!important}
 .stage>.card,.stage>.mcard,.stage>.done{height:100%}
 .mcard{width:100%;border-radius:20px;background:var(--front);color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.18);
-  display:flex;flex-direction:column;padding:22px 20px 34px;position:relative;cursor:pointer;overflow:auto;user-select:none}
+  display:flex;flex-direction:column;padding:22px 20px 34px;position:relative;overflow:auto;user-select:none}
 .mcard .lang{position:static;margin-bottom:6px}
 .mname{font-size:clamp(22px,6vw,32px);font-weight:700;line-height:1.2;text-align:center;margin:8px 0 14px;word-break:break-word}
 .rows{display:flex;flex-direction:column;gap:8px}
 .row{display:flex;gap:10px;align-items:flex-start;background:rgba(255,255,255,.12);border-radius:12px;padding:9px 12px;
   font-size:16px;line-height:1.35;transition:background .2s}
+.row{cursor:pointer}
 .row b{flex:0 0 22px;font-size:15px;opacity:.85}
 .row .v{flex:1}
 .row.shown{background:rgba(10,165,184,.55)}
@@ -1179,7 +1180,7 @@ let mode = store.get('mode','words'); if(!MODES[mode]) mode='words';
 let known = {};
 let dirLaCz = store.get('dir',true);
 let onlyBad = false;
-let deck = [], i = 0, reveal = 0;
+let deck = [], i = 0, shown = [false,false,false,false];
 
 const $ = id=>document.getElementById(id);
 const card=$('card'), mcard=$('mcard');
@@ -1218,17 +1219,15 @@ function renderMuscle(w){
   $('mName').textContent=w.name;
   $('animBtn').hidden=!ANIM[w.name];
   mcard.querySelectorAll('.row').forEach((r,k)=>{
-    const show=k<reveal;
-    r.classList.toggle('shown',show);
-    r.querySelector('.v').textContent=show?(w.f[k]||'—'):'· · ·';
+    r.classList.toggle('shown',shown[k]);
+    r.querySelector('.v').textContent=shown[k]?(w.f[k]||'—'):'· · ·';
   });
-  const next=['inervace','začátek','úpon','funkce'][reveal];
-  $('mHint').textContent=next?`klepni: ${next}`:'ohodnoť se: Umím / Neumím';
+  $('mHint').textContent=shown.every(Boolean)?'ohodnoť se: Umím / Neumím':'klepni na řádek, který chceš odkrýt';
 }
 
 function render(){
   card.classList.remove('flipped');
-  reveal=0;
+  shown=[false,false,false,false];
   $('dirBtn').textContent=dirLaCz?'LA → CZ':'CZ → LA';
   $('onlyBad').classList.toggle('on',onlyBad);
   const l=$('lesson').value;
@@ -1267,7 +1266,7 @@ function next(){ if(!deck.length) return; i=(i+1)%deck.length; render(); }
 function prev(){ if(!deck.length) return; i=(i-1+deck.length)%deck.length; render(); }
 
 card.addEventListener('click',()=>card.classList.toggle('flipped'));
-mcard.addEventListener('click',()=>{ if(reveal<4){reveal++; renderMuscle(deck[i]);} });
+mcard.querySelectorAll('.row').forEach((r,k)=>r.addEventListener('click',()=>{ if(!deck.length) return; shown[k]=!shown[k]; renderMuscle(deck[i]); }));
 $('yesBtn').onclick=()=>mark(true);
 $('noBtn').onclick=()=>mark(false);
 $('nextBtn').onclick=next;
