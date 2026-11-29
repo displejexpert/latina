@@ -1006,7 +1006,7 @@ const LEGEND = [
   <div class="box abox">
     <div class="ahead"><b id="aName"></b><button id="aClose" aria-label="Zavřít">✕</button></div>
     <svg id="aSvg" viewBox="20 20 285 325" role="img" aria-label="Schéma svalu"></svg>
-    <p class="small anote">Zjednodušené schéma, polohy jsou orientační. Klepni na obrázek nebo na „Stáhnout sval“.</p>
+    <p class="small anote" id="aNote"></p>
     <div class="alist">
       <div class="arow" id="aRowI"><span class="badge" style="background:#d9a400">I</span><span id="aTxtI"></span></div>
       <div class="arow" id="aRowZ"><span class="badge" style="background:#0a9bb0">Z</span><span id="aTxtZ"></span></div>
@@ -1018,146 +1018,281 @@ const LEGEND = [
 </div>
 
 <script>
-/* ===== ANIMACE SVALŮ (zjednodušené schéma, pohled z boku) ===== */
-const ANIM = {
-  'm. zygomaticus major': {kind:'zyg',   facial:true,  nerve:[[214,224],[200,220],[172,204],[140,190],[109,193]]},
-  'm. orbicularis oculi': {kind:'oculi', facial:true,  nerve:[[214,224],[200,220],[182,190],[150,142],[118,135]]},
-  'm. masseter':          {kind:'mass',  facial:false, nerve:[[189,185],[184,205],[177,221],[171,236]]}
-};
+/* ===== ANIMACE SVALŮ (zjednodušená schémata: z boku, zepředu, průhled pod čelist) ===== */
 const Anim = (()=>{
-  const FB = [ // slabě kreslené větve n. facialis
-    [[214,224],[200,220]],
-    [[200,220],[182,190],[150,142],[118,135]],
-    [[200,220],[175,198],[145,170],[120,158]],
-    [[200,220],[172,204],[140,190],[109,193]],
-    [[200,220],[160,222],[115,220],[92,224]],
-    [[200,220],[182,250],[135,268],[90,264]],
-    [[200,220],[188,262],[178,305]]
-  ];
-  const U = [[66,226],[57,216],[64,203],[50,196],[43,186],[50,175],[62,158],[75,138],[70,124],[76,95],[100,52],[160,30],[235,44],[280,95],[290,150],[280,205],[262,255],[258,345]];
-  const L = [[66,229],[57,239],[66,252],[61,268],[70,286],[100,295],[130,300]];
-  const MAND = [[66,262],[70,284],[110,292],[182,272],[194,258],[200,212],[203,203],[195,205],[183,216],[168,197],[160,214],[150,244],[86,250],[70,252]];
-  const ZYGB = [[108,160],[128,156],[142,174],[200,181],[201,191],[140,190],[116,187]];
-  const C0 = [80,229];
-  const COL = {I:'#d9a400', Z:'#0a9bb0', U:'#6a2fa0', F:'#1f9d55'};
-  const NS = 'http://www.w3.org/2000/svg';
-
+  const NS='http://www.w3.org/2000/svg';
+  const COL={I:'#d9a400',Z:'#0a9bb0',U:'#6a2fa0',F:'#1f9d55'};
+  const MUS='#c0392b', FIB='#f1948a', BONE='#ebe5d6', BONES='#b9ad95';
+  const f1=x=>(+x).toFixed(1);
+  const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
+  const add=(a,b)=>[a[0]+b[0],a[1]+b[1]];
+  const ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2;
+  const clamp=x=>Math.max(0,Math.min(1,x));
   function spline(p){
-    let d = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
+    let d=`M${f1(p[0][0])},${f1(p[0][1])}`;
     for(let i=0;i<p.length-1;i++){
-      const p0=p[i-1]||p[i], p1=p[i], p2=p[i+1], p3=p[i+2]||p[i+1];
-      const c1=[p1[0]+(p2[0]-p0[0])/6, p1[1]+(p2[1]-p0[1])/6];
-      const c2=[p2[0]-(p3[0]-p1[0])/6, p2[1]-(p3[1]-p1[1])/6];
-      d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+      const p0=p[i-1]||p[i],p1=p[i],p2=p[i+1],p3=p[i+2]||p[i+1];
+      d+=` C${f1(p1[0]+(p2[0]-p0[0])/6)},${f1(p1[1]+(p2[1]-p0[1])/6)} ${f1(p2[0]-(p3[0]-p1[0])/6)},${f1(p2[1]-(p3[1]-p1[1])/6)} ${f1(p2[0])},${f1(p2[1])}`;
     }
     return d;
   }
-  const poly = p => 'M'+p.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' L')+' Z';
-  function rot(p,o){ const a=-o, dx=p[0]-200, dy=p[1]-205, c=Math.cos(a), s=Math.sin(a); return [200+dx*c-dy*s, 205+dx*s+dy*c]; }
-  const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
-  const ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2;
-  const clamp=x=>Math.max(0,Math.min(1,x));
+  const poly=p=>'M'+p.map(q=>f1(q[0])+','+f1(q[1])).join(' L')+' Z';
+  let svg; const el={};
+  function mk(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);(parent||svg).appendChild(e);return e;}
+  // kreslicí pomůcky pro svaly
+  const H={
+    band(g,a,b,w){ mk('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:MUS,'stroke-width':w,'stroke-linecap':'round'},g);
+      const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,n=[-dy/l,dx/l];
+      [-1,1].forEach(s=>mk('line',{x1:a[0]+n[0]*s*w*.22,y1:a[1]+n[1]*s*w*.22,x2:b[0]+n[0]*s*w*.22,y2:b[1]+n[1]*s*w*.22,stroke:FIB,'stroke-width':.8},g)); },
+    strip(g,pts,w){ const d=spline(pts); mk('path',{d,fill:'none',stroke:MUS,'stroke-width':w,'stroke-linecap':'round'},g);
+      mk('path',{d,fill:'none',stroke:FIB,'stroke-width':.8,'stroke-dasharray':'4 3'},g); },
+    quad(g,P,n){ mk('path',{d:poly(P),fill:MUS,opacity:.92},g);
+      for(let k=1;k<(n||5);k++){const a=lerp(P[0],P[1],k/(n||5)),b=lerp(P[3],P[2],k/(n||5));
+        mk('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:FIB,'stroke-width':.8},g);} },
+    fan(g,apexA,apexB,arc){ mk('path',{d:poly([apexA,...arc,apexB]),fill:MUS,opacity:.9},g);
+      const ap=lerp(apexA,apexB,.5); arc.forEach(p=>mk('line',{x1:p[0],y1:p[1],x2:ap[0],y2:ap[1],stroke:FIB,'stroke-width':.8},g)); },
+    ring(g,cx,cy,rx,ry,w){ mk('ellipse',{cx,cy,rx,ry,fill:'none',stroke:MUS,'stroke-width':w},g);
+      mk('ellipse',{cx,cy,rx,ry,fill:'none',stroke:FIB,'stroke-width':.8,'stroke-dasharray':'3 3'},g); }
+  };
 
-  let svg, el={}, cur=null, w=null, t0=0, cStart=null, raf=null;
+  /* ---------- POHLED Z BOKU ---------- */
+  const FB=[[[214,224],[200,220]],[[200,220],[182,190],[150,142],[118,135]],[[200,220],[175,198],[145,170],[120,158]],
+    [[200,220],[172,204],[140,190],[109,193]],[[200,220],[160,222],[115,220],[92,224]],[[200,220],[182,250],[135,268],[90,264]],[[200,220],[188,262],[178,305]]];
+  const U0=[[66,226],[57,216],[64,203],[50,196],[43,186],[50,175],[62,158],[75,138],[70,124],[76,95],[100,52],[160,30],[235,44],[280,95],[290,150],[280,205],[262,255],[258,345]];
+  const L0=[[66,229],[57,239],[66,252],[61,268],[70,286],[100,295],[130,300]];
+  const MAND=[[66,262],[70,284],[110,292],[182,272],[194,258],[200,212],[203,203],[195,205],[183,216],[168,197],[160,214],[150,244],[86,250],[70,252]];
+  const ZYGB=[[108,160],[128,156],[142,174],[200,181],[201,191],[140,190],[116,187]];
+  const C0=[80,229];
+  const GALEA=[[263,86],[235,52],[190,36],[150,38],[118,52]];
+  function rot(p,o){const a=-o,dx=p[0]-200,dy=p[1]-205,c=Math.cos(a),s=Math.sin(a);return [200+dx*c-dy*s,205+dx*s+dy*c];}
 
-  function mk(tag, attrs, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); (parent||svg).appendChild(e); return e; }
-  function badge(letter, color){
-    const g=mk('g',{opacity:0}); mk('circle',{r:7.5,fill:color,stroke:'#fff','stroke-width':1.5},g);
-    const tx=mk('text',{'text-anchor':'middle','dominant-baseline':'central','font-size':9,'font-weight':700,fill:'#fff','font-family':'system-ui,sans-serif'},g); tx.textContent=letter; return g;
+  function buildSide(){
+    const g=el.side=mk('g',{});
+    el.skin=mk('path',{fill:'#f3dccb',stroke:'#c49a80','stroke-width':1.5,'stroke-linejoin':'round'},g);
+    mk('ellipse',{cx:216,cy:190,rx:12,ry:24,fill:'#f0d3c0',stroke:'#c49a80','stroke-width':1.3},g);
+    mk('path',{d:'M221 172 Q209 190 218 207',fill:'none',stroke:'#c49a80','stroke-width':1.2},g);
+    el.zygb=mk('path',{d:poly(ZYGB),fill:BONE,stroke:BONES,'stroke-width':1,opacity:.75},g);
+    el.mand=mk('path',{fill:BONE,stroke:BONES,'stroke-width':1,opacity:.75},g);
+    el.eyeW=mk('path',{fill:'#fff',stroke:'#7a5a4a','stroke-width':1.4},g);
+    el.iris=mk('ellipse',{cx:91,cy:146,rx:3.2,ry:3.2,fill:'#4b3a5a'},g);
+    el.brow=mk('path',{fill:'none',stroke:'#6b4b3a','stroke-width':3,'stroke-linecap':'round'},g);
+    mk('path',{d:'M54 197 Q59 192 64 197',fill:'none',stroke:'#b07f68','stroke-width':1.3},g);
+    el.mouthIn=mk('path',{fill:'#7a2e3a'},g);
+    el.lipU=mk('path',{fill:'none',stroke:'#a0525a','stroke-width':1.6,'stroke-linecap':'round'},g);
+    el.lipL=mk('path',{fill:'none',stroke:'#a0525a','stroke-width':1.6,'stroke-linecap':'round'},g);
+    el.galea=mk('path',{d:spline(GALEA),fill:'none',stroke:'#c9bcd8','stroke-width':5,'stroke-dasharray':'7 4','stroke-linecap':'round'},g);
+    el.faintS=mk('g',{fill:'none',stroke:'#e8c766','stroke-width':1.4,opacity:.55},g);
+    FB.forEach(b=>mk('path',{d:spline(b)},el.faintS));
+    el.musS=mk('g',{},g);
+    el.arch2=mk('path',{d:poly(ZYGB),fill:BONE,stroke:BONES,'stroke-width':1},g);
+    el.extraS=mk('g',{fill:'none',stroke:'#a9826e','stroke-width':1.1,'stroke-linecap':'round'},g);
   }
+  function drawSide(A,t){
+    const p=Object.assign({jaw:0,jx:0,cor:[0,0],eye:1,brow:0,ulip:0,galea:0,fwr:0,neck:0},A.act?A.act(t):{});
+    const rj=q=>{const r=rot(q,p.jaw);return [r[0]+p.jx,r[1]];};
+    const U=U0.map(q=>q.slice()); U[1][1]-=4*p.ulip; U[0][1]-=1.5*p.ulip;
+    const out=[[126,345],...L0.slice().reverse().map(rj),...U];
+    el.skin.setAttribute('d',spline(out)+' L126,345 Z');
+    el.mand.setAttribute('d',poly(MAND.map(rj)));
+    const deep=!!A.deep;
+    [el.mand,el.zygb].forEach(e=>{e.setAttribute('fill',deep?'none':BONE);e.setAttribute('stroke-dasharray',deep?'3 2':'none');e.setAttribute('stroke-width',deep?1.3:1);});
+    const e=p.eye;
+    el.eyeW.setAttribute('d',`M86,146 Q96,${f1(146-9*e)} 107,145 Q96,${f1(146+6*e)} 86,146 Z`);
+    el.iris.setAttribute('ry',f1(3.2*e)); el.iris.setAttribute('opacity',e>.15?1:0);
+    const b=p.brow; el.brow.setAttribute('d',`M80,${f1(128+b)} Q96,${f1(121+b)} 114,${f1(126+b)}`);
+    const cor=add(C0,p.cor), su=U[0], sl=rj([66,229]);
+    el.mouthIn.setAttribute('d',poly([su,cor,sl]));
+    el.lipU.setAttribute('d',`M${f1(su[0])},${f1(su[1])} L${f1(cor[0])},${f1(cor[1])}`);
+    el.lipL.setAttribute('d',`M${f1(sl[0])},${f1(sl[1])} L${f1(cor[0])},${f1(cor[1])}`);
+    el.galea.style.display=A.galea?'':'none';
+    el.galea.setAttribute('transform',`translate(${f1(5*p.galea)},${f1(1.5*p.galea)})`);
+    el.galea.setAttribute('stroke-dashoffset',f1(-9*p.galea));
+    el.faintS.style.display=A.facial?'':'none';
+    el.arch2.style.display=A.archOver?'':'none';
+    const g=el.musS; g.innerHTML='';
+    const pts=A.draw(g,t,{cor,rj,p});
+    const x=el.extraS; x.innerHTML='';
+    if(p.fwr>0) [82,93,104].forEach((y,k)=>mk('path',{d:`M${76+k},${y} q9,-3 18,0`,opacity:p.fwr},x));
+    if(p.neck>0) [[150,312],[165,322],[180,332]].forEach(q=>mk('path',{d:`M${q[0]},${q[1]} q14,-8 28,-2`,opacity:p.neck},x));
+    return pts;
+  }
+
+  /* ---------- POHLED ZEPŘEDU ---------- */
+  const MX=324, mir=q=>[MX-q[0],q[1]];
+  const HEADF=[[162,42],[214,52],[244,92],[252,148],[247,200],[232,246],[205,283],[162,300]];
+  const FBF=[[[70,196],[80,200]],[[80,200],[92,170],[110,140],[130,122]],[[80,200],[102,180],[125,168],[147,170]],
+    [[80,200],[100,215],[118,228],[130,236]],[[80,200],[98,250],[125,272],[150,280]],[[80,200],[95,265],[110,320]]];
+  function buildFront(){
+    const g=el.front=mk('g',{});
+    mk('path',{d:'M126,286 L122,345 L202,345 L198,286 Z',fill:'#f3dccb',stroke:'#c49a80','stroke-width':1.5},g);
+    [[72,176],[252,176]].forEach(c=>mk('ellipse',{cx:c[0],cy:c[1],rx:11,ry:23,fill:'#f0d3c0',stroke:'#c49a80','stroke-width':1.3},g));
+    const hp=[...HEADF,...HEADF.slice(0,-1).reverse().map(mir)];
+    mk('path',{d:spline(hp)+' Z',fill:'#f3dccb',stroke:'#c49a80','stroke-width':1.5},g);
+    el.fBrowL=mk('path',{fill:'none',stroke:'#6b4b3a','stroke-width':3.2,'stroke-linecap':'round'},g);
+    el.fBrowR=mk('path',{fill:'none',stroke:'#6b4b3a','stroke-width':3.2,'stroke-linecap':'round'},g);
+    el.fCorr=mk('g',{stroke:'#a9826e','stroke-width':1.1,'stroke-linecap':'round'},g);
+    [[158,127],[166,127]].forEach(q=>mk('line',{x1:q[0],y1:q[1],x2:q[0],y2:q[1]+11},el.fCorr));
+    [132,192].forEach(cx=>{mk('path',{d:`M${cx-14},150 Q${cx},142 ${cx+14},150 Q${cx},156 ${cx-14},150 Z`,fill:'#fff',stroke:'#7a5a4a','stroke-width':1.3},g);
+      mk('circle',{cx,cy:150,r:4,fill:'#4b3a5a'},g);});
+    mk('path',{d:'M156,148 Q152,180 148,200',fill:'none',stroke:'#c49a80','stroke-width':1.3},g);
+    mk('path',{d:'M168,148 Q172,180 176,200',fill:'none',stroke:'#c49a80','stroke-width':1.3},g);
+    el.fNose=mk('g',{fill:'none',stroke:'#b07f68','stroke-width':1.4},g);
+    el.fPhil=mk('g',{stroke:'#d9b39c','stroke-width':1.1},g);
+    el.fLipU=mk('path',{fill:'#c86a6f',stroke:'#a0525a','stroke-width':1},g);
+    el.fLipL=mk('path',{fill:'#cf7a7e',stroke:'#a0525a','stroke-width':1},g);
+    el.fLine=mk('path',{fill:'none',stroke:'#7a2e3a','stroke-width':1.4},g);
+    mk('path',{d:'M146,288 Q162,296 178,288',fill:'none',stroke:'#c49a80','stroke-width':1.2},g);
+    el.fChin=mk('g',{fill:'#a9826e'},g);
+    [[155,281],[162,284],[169,281],[158,288],[166,288]].forEach(q=>mk('circle',{cx:q[0],cy:q[1],r:.9},el.fChin));
+    el.faintF=mk('g',{fill:'none',stroke:'#e8c766','stroke-width':1.4,opacity:.55},g);
+    FBF.forEach(b=>mk('path',{d:spline(b)},el.faintF));
+    el.musFm=mk('g',{transform:`translate(${MX},0) scale(-1,1)`,opacity:.5},g);
+    el.musF=mk('g',{},g);
+  }
+  function drawFront(A,t){
+    const f=Object.assign({brow:0,bm:0,ala:1,alaUp:0,tip:0,ulip:0,cdx:0,cdy:0,llip:0,puck:0,chin:0,corr:0},A.act?A.act(t):{});
+    const by=-4*f.brow;
+    const browL=[[114,128+by],[132,121+by],[150+4*f.bm,124+by+3*f.bm]];
+    el.fBrowL.setAttribute('d',spline(browL)); el.fBrowR.setAttribute('d',spline(browL.map(mir)));
+    el.fCorr.setAttribute('opacity',f.corr);
+    const nose=el.fNose; nose.innerHTML='';
+    const a=f.ala,au=f.alaUp*2,tp=f.tip;
+    const alaL=`M153,${198-au} C${f1(162-21*a)},${f1(200-au)} ${f1(162-21*a)},${f1(213-au)} ${f1(162-12*a)},${f1(214-au)}`;
+    mk('path',{d:alaL},nose); mk('path',{d:alaL,transform:`translate(${MX},0) scale(-1,1)`},nose);
+    mk('path',{d:`M${f1(162-12*a)},${f1(214-au)} Q156,${f1(216+tp)} 162,${f1(216+tp)} Q168,${f1(216+tp)} ${f1(162+12*a)},${f1(214-au)}`},nose);
+    [-1,1].forEach(s=>mk('ellipse',{cx:f1(162+s*6.5*a),cy:f1(211.5+tp*.6-au*.5),rx:f1(3.4*a),ry:2,fill:'#7a4a3a',stroke:'none'},nose));
+    const ph=el.fPhil; ph.innerHTML='';
+    [159,165].forEach(x=>mk('line',{x1:x,y1:f1(217+tp),x2:x,y2:f1(231-4*f.ulip)},ph));
+    const cL=[136+f.cdx,241+f.cdy], cR=[188-f.cdx,241+f.cdy], u=4*f.ulip+2*f.puck, l=f.llip+2*f.puck;
+    el.fLipU.setAttribute('d',`M${f1(cL[0])},${f1(cL[1])} C145,${f1(233-u)} 154,${f1(229-u)} 162,${f1(232-u)} C170,${f1(229-u)} 179,${f1(233-u)} ${f1(cR[0])},${f1(cR[1])} Q162,244 ${f1(cL[0])},${f1(cL[1])} Z`);
+    el.fLipL.setAttribute('d',`M${f1(cL[0])},${f1(cL[1])} Q162,244 ${f1(cR[0])},${f1(cR[1])} C182,${f1(250+l)} 170,${f1(254+l)} 162,${f1(254+l)} C154,${f1(254+l)} 142,${f1(250+l)} ${f1(cL[0])},${f1(cL[1])} Z`);
+    el.fLine.setAttribute('d',`M${f1(cL[0])},${f1(cL[1])} Q162,${f1(243-f.puck)} ${f1(cR[0])},${f1(cR[1])}`);
+    el.fChin.setAttribute('opacity',f.chin);
+    el.musF.innerHTML=''; el.musFm.innerHTML='';
+    const S={cL,f};
+    A.draw(el.musFm,t,S);
+    return A.draw(el.musF,t,S);
+  }
+
+  /* ---------- DEFINICE SVALŮ ---------- */
+  const SPEC={
+    // --- z boku ---
+    'm. zygomaticus major':{v:'side',facial:true,nerve:[[214,224],[200,220],[172,204],[140,190],[109,193]],
+      act:t=>({cor:[11*t,-12*t]}),
+      draw:(g,t,S)=>{const O=[124,172];H.band(g,O,S.cor,8+4*t);return {Z:O,U:S.cor,F:[97,184]};}},
+    'm. zygomaticus minor':{v:'side',facial:true,nerve:[[214,224],[200,220],[170,198],[130,180],[92,185]],
+      act:t=>({ulip:t}),
+      draw:(g,t)=>{const O=[114,166],I=[60,214-5*t];H.band(g,O,I,6+3*t);return {Z:O,U:I,F:[100,207]};}},
+    'm. levator labii superioris':{v:'side',facial:true,nerve:[[214,224],[200,220],[170,196],[120,176],[79,186]],
+      act:t=>({ulip:t}),
+      draw:(g,t)=>{const O=[92,161],I=[62,212-5*t];H.band(g,O,I,7+3*t);return {Z:O,U:I,F:[38,205]};}},
+    'm. orbicularis oculi':{v:'side',facial:true,nerve:[[214,224],[200,220],[182,190],[150,142],[118,135]],
+      act:t=>({eye:1-t,brow:2.5*t}),
+      draw:(g,t)=>{const rx=25-3*t,ry=20-3*t;H.ring(g,97,146,rx,ry,7+2*t);return {Z:[97-rx-1,151],U:[97+rx+1,147],F:[97,146-ry-12]};}},
+    'm. frontalis':{v:'side',facial:true,galea:true,nerve:[[214,224],[200,220],[185,180],[150,120],[106,96]],
+      act:t=>({brow:-4*t,fwr:t}),
+      draw:(g,t)=>{H.strip(g,[[118,52],[96,68],[85,92],[83,122-2*t]],11+2*t);return {Z:[118,52],U:[83,123-4*t],F:[52,92]};}},
+    'm. occipitalis':{v:'side',facial:true,galea:true,nerve:[[214,224],[228,214],[245,198],[266,182],[280,176]],
+      act:t=>({galea:t}),
+      draw:(g,t)=>{const top=[263+3*t,86+1*t];H.strip(g,[[283,178],[289,150],[281,112],top],11+2*t);return {Z:[283,178],U:top,F:[236,66]};}},
+    'm. risorius':{v:'side',facial:true,nerve:[[214,224],[200,220],[172,222],[130,228]],
+      act:t=>({cor:[9*t,0]}),
+      draw:(g,t,S)=>{const O=[160,228];H.band(g,O,S.cor,6+2*t);return {Z:O,U:S.cor,F:[118,252]};}},
+    'm. buccinator':{v:'side',facial:true,nerve:[[214,224],[200,220],[165,222],[134,224]],
+      act:t=>({cor:[3*t,0]}),
+      draw:(g,t,S)=>{const c=S.cor;H.quad(g,[[140,212+2*t],[140,248-2*t],add(c,[2,3]),add(c,[2,-3])],5);return {Z:[140,230],U:c,F:[110,204]};}},
+    'm. platysma':{v:'side',facial:true,nerve:[[214,224],[200,220],[192,262],[186,300]],
+      act:t=>({cor:[0,6*t],neck:t}),
+      draw:(g,t,S)=>{const P=[[96,291],[176,277],[240,344],[130,344],[130,301]];mk('path',{d:poly(P),fill:MUS,opacity:.92},g);
+        for(let k=1;k<6;k++){const a=lerp([96,291],[176,277],k/6),b=lerp([130,344],[240,344],k/6);mk('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:FIB,'stroke-width':.8},g);}
+        H.band(g,[102,289],S.cor,3);return {Z:[196,336],U:[120,286],F:[58,322]};}},
+    'm. masseter':{v:'side',facial:false,nerve:[[189,185],[184,205],[177,221],[171,236]],
+      act:t=>({jaw:.15*(1-t)}),
+      draw:(g,t,S)=>{const P=[[138,186],[188,189],S.rj([189,268]),S.rj([161,262])];H.quad(g,P,5);return {Z:[158,187.5],U:S.rj([175,265]),F:[140,232]};}},
+    'm. temporalis':{v:'side',facial:false,archOver:true,nerve:[[189,185],[184,170],[180,150],[176,128]],
+      act:t=>({jaw:.15*(1-t),jx:2*t}),
+      draw:(g,t,S)=>{H.fan(g,S.rj([160,200]),S.rj([176,200]),[[124,118],[146,94],[182,86],[214,98],[226,128]]);return {Z:[175,104],U:S.rj([168,199]),F:[150,62]};}},
+    'm. pterygoideus lateralis':{v:'side',facial:false,deep:true,nerve:[[189,185],[182,195],[176,203]],
+      act:t=>({jaw:.05*t,jx:-6*t}),
+      draw:(g,t,S)=>{H.quad(g,[[156,197],[156,213],S.rj([197,214]),S.rj([197,205])],4);return {Z:[156,205],U:S.rj([199,209]),F:[128,168]};}},
+    'm. pterygoideus medialis':{v:'side',facial:false,deep:true,nerve:[[189,185],[179,198],[170,214]],
+      act:t=>({jaw:.15*(1-t),jx:-2*t}),
+      draw:(g,t,S)=>{H.quad(g,[[152,203],[166,203],S.rj([190,262]),S.rj([176,268])],4);return {Z:[159,203],U:S.rj([183,265]),F:[120,170]};}},
+    // --- zepředu ---
+    'm. orbicularis oris':{v:'front',nerve:[[80,200],[100,215],[118,228],[128,236]],
+      act:t=>({cdx:8*t,puck:t}),
+      draw:(g,t,S)=>{H.ring(g,162,242,34-8*t,17-1.5*t,6+2*t);return {Z:S.cL,U:[162,226-2*t],F:[222,252]};}},
+    'm. nasalis':{v:'front',nerve:[[80,200],[100,185],[125,182],[143,196]],
+      act:t=>({ala:1-.3*t}),
+      draw:(g,t)=>{H.strip(g,[[141,214],[145,196],[160,182]],5+2*t);return {Z:[141,214],U:[160,182],F:[222,190]};}},
+    'm. depressor septi nasi':{v:'front',nerve:[[80,200],[105,215],[130,222],[154,226]],
+      act:t=>({tip:3*t,ala:1-.12*t}),
+      draw:(g,t)=>{H.band(g,[157,231],[160,215+3*t],4);return {Z:[147,234],U:[162,207+3*t],F:[222,214]};}},
+    'm. levator labii superioris alaeque nasi':{v:'front',nerve:[[80,200],[102,180],[125,168],[147,170]],
+      act:t=>({ulip:t,alaUp:t}),
+      draw:(g,t)=>{const O=[150,150];H.band(g,O,[146,206-2*t],5);H.band(g,O,[145,231-4*t],5);return {Z:O,U:[145,231-4*t],F:[222,170]};}},
+    'm. levator anguli oris':{v:'front',nerve:[[80,200],[103,200],[125,196],[137,205]],
+      act:t=>({cdy:-6*t}),
+      draw:(g,t,S)=>{const O=[138,194];H.band(g,O,S.cL,6+2*t);return {Z:O,U:S.cL,F:[222,232]};}},
+    'm. depressor anguli oris':{v:'front',nerve:[[80,200],[98,248],[118,268],[132,280]],
+      act:t=>({cdy:6*t}),
+      draw:(g,t,S)=>{const c=S.cL;mk('path',{d:poly([[121,284],[148,289],c]),fill:MUS,opacity:.92},g);
+        [.25,.5,.75].forEach(k=>{const b=lerp([121,284],[148,289],k);mk('line',{x1:b[0],y1:b[1],x2:c[0],y2:c[1],stroke:FIB,'stroke-width':.8},g);});
+        return {Z:[134,287],U:c,F:[222,262]};}},
+    'm. depressor labii inferioris':{v:'front',nerve:[[80,200],[98,250],[125,272],[146,278]],
+      act:t=>({llip:5*t}),
+      draw:(g,t,S)=>{const l=S.f.llip;H.quad(g,[[143,289],[158,291],[157,255+l],[146,254+l]],4);return {Z:[150,290],U:[151,255+l],F:[222,280]};}},
+    'm. mentalis':{v:'front',nerve:[[80,200],[98,250],[128,276],[152,282]],
+      act:t=>({chin:t,llip:-2*t}),
+      draw:(g,t)=>{H.band(g,[156,263],[157,289-2*t],5+2*t);return {Z:[154,262],U:[157,291-2*t],F:[222,300]};}},
+    'm. corrugator supercilii':{v:'front',nerve:[[80,200],[92,170],[110,140],[140,129]],
+      act:t=>({bm:t,corr:t}),
+      draw:(g,t)=>{const I=[128+4*t,124+3*t];H.band(g,[156,134],I,5+2*t);return {Z:[157,135],U:I,F:[222,112]};}}
+  };
+
+  let A=null,t0=0,cStart=null,raf=null;
+  function badge(letter,color){const g=mk('g',{opacity:0});mk('circle',{r:7.5,fill:color,stroke:'#fff','stroke-width':1.5},g);
+    const tx=mk('text',{'text-anchor':'middle','dominant-baseline':'central','font-size':9,'font-weight':700,fill:'#fff','font-family':'system-ui,sans-serif'},g);tx.textContent=letter;return g;}
   function build(){
     svg=document.getElementById('aSvg'); svg.innerHTML='';
     mk('rect',{x:20,y:20,width:285,height:325,fill:'#f6f3f9'});
-    el.skin=mk('path',{fill:'#f3dccb',stroke:'#c49a80','stroke-width':1.5,'stroke-linejoin':'round'});
-    el.ear=mk('ellipse',{cx:216,cy:190,rx:12,ry:24,fill:'#f0d3c0',stroke:'#c49a80','stroke-width':1.3});
-    mk('path',{d:'M221 172 Q209 190 218 207',fill:'none',stroke:'#c49a80','stroke-width':1.2});
-    el.zygb=mk('path',{d:poly(ZYGB),fill:'#ebe5d6',stroke:'#b9ad95','stroke-width':1,opacity:.75});
-    el.mand=mk('path',{fill:'#ebe5d6',stroke:'#b9ad95','stroke-width':1,opacity:.75});
-    el.eyeW=mk('path',{fill:'#fff',stroke:'#7a5a4a','stroke-width':1.4});
-    el.iris=mk('ellipse',{cx:91,cy:146,rx:3.2,ry:3.2,fill:'#4b3a5a'});
-    el.brow=mk('path',{fill:'none',stroke:'#6b4b3a','stroke-width':3,'stroke-linecap':'round'});
-    mk('path',{d:'M54 197 Q59 192 64 197',fill:'none',stroke:'#b07f68','stroke-width':1.3});
-    el.mouthIn=mk('path',{fill:'#7a2e3a'});
-    el.lipU=mk('path',{fill:'none',stroke:'#a0525a','stroke-width':1.6,'stroke-linecap':'round'});
-    el.lipL=mk('path',{fill:'none',stroke:'#a0525a','stroke-width':1.6,'stroke-linecap':'round'});
-    el.faint=mk('g',{fill:'none',stroke:'#e8c766','stroke-width':1.4,opacity:.55});
-    FB.forEach(b=>mk('path',{d:spline(b)},el.faint));
-    el.muscle=mk('g',{});
+    buildSide(); buildFront();
     el.nerve=mk('path',{fill:'none',stroke:COL.I,'stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'});
     el.bI=badge('I',COL.I); el.bZ=badge('Z',COL.Z); el.bU=badge('Ú',COL.U); el.bF=badge('F',COL.F);
   }
-
   function draw(now){
-    const A=ANIM[w.name], e=now-t0;
-    // stažení
-    let t=0;
-    if(cStart!==null){ const c=now-cStart;
-      t = c<600?ease(c/600): c<1200?1: c<1900?1-ease((c-1200)/700): 0;
-      if(c>=1900) cStart=null; }
-    let jaw=0, cor=C0, eye=1, brow=0;
-    if(A.kind==='zyg') cor=[C0[0]+11*t, C0[1]-12*t];
-    if(A.kind==='oculi'){ eye=1-t; brow=2.5*t; }
-    if(A.kind==='mass') jaw=0.15*(1-t);
-    // hlava
-    const out=[[126,345], ...L.slice().reverse().map(p=>rot(p,jaw)), ...U];
-    el.skin.setAttribute('d', spline(out)+' L126,345 Z');
-    el.mand.setAttribute('d', poly(MAND.map(p=>rot(p,jaw))));
-    el.eyeW.setAttribute('d', `M86,146 Q96,${(146-9*eye).toFixed(1)} 107,145 Q96,${(146+6*eye).toFixed(1)} 86,146 Z`);
-    el.iris.setAttribute('ry', (3.2*eye).toFixed(2)); el.iris.setAttribute('opacity', eye>.15?1:0);
-    el.brow.setAttribute('d', `M80,${128+brow} Q96,${121+brow} 114,${126+brow}`);
-    const sl=rot([66,229],jaw);
-    el.mouthIn.setAttribute('d', poly([[66,226],cor,sl]));
-    el.lipU.setAttribute('d', `M66,226 L${cor[0]},${cor[1]}`);
-    el.lipL.setAttribute('d', `M${sl[0]},${sl[1]} L${cor[0]},${cor[1]}`);
-    el.faint.style.display = A.facial?'':'none';
-    // sval
-    const mOn = e>2600 ? 1 : 0.35, g=el.muscle; g.innerHTML='';
-    g.setAttribute('opacity', mOn);
-    let Zp, Up, Fp;
-    if(A.kind==='zyg'){
-      const O=[124,172], I=cor, wd=8+4*t, dx=I[0]-O[0], dy=I[1]-O[1], ln=Math.hypot(dx,dy), n=[-dy/ln,dx/ln];
-      mk('line',{x1:O[0],y1:O[1],x2:I[0],y2:I[1],stroke:'#c0392b','stroke-width':wd,'stroke-linecap':'round'},g);
-      [-1,1].forEach(s=>mk('line',{x1:O[0]+n[0]*s*wd*.22,y1:O[1]+n[1]*s*wd*.22,x2:I[0]+n[0]*s*wd*.22,y2:I[1]+n[1]*s*wd*.22,stroke:'#f1948a','stroke-width':.8},g));
-      Zp=O; Up=I; Fp=[97,184];
-    } else if(A.kind==='oculi'){
-      const rx=25-3*t, ry=20-3*t;
-      mk('ellipse',{cx:97,cy:146,rx,ry,fill:'none',stroke:'#c0392b','stroke-width':7+2*t},g);
-      mk('ellipse',{cx:97,cy:146,rx,ry,fill:'none',stroke:'#f1948a','stroke-width':.8,'stroke-dasharray':'3 3'},g);
-      Zp=[97-rx-1,151]; Up=[97+rx+1,147]; Fp=[97,146-ry-12];
-    } else {
-      const P=[[138,186],[188,189],rot([189,268],jaw),rot([161,262],jaw)];
-      mk('path',{d:poly(P),fill:'#c0392b',opacity:.92},g);
-      for(let k=1;k<5;k++){ const a=lerp(P[0],P[1],k/5), b=lerp(P[3],P[2],k/5);
-        mk('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#f1948a','stroke-width':.8},g); }
-      Zp=[158,187.5]; Up=rot([175,265],jaw); Fp=[140,232];
-    }
-    // nerv – postupné vykreslení
-    const nl=el.nerve.getTotalLength(), np=clamp((e-200)/1200);
-    el.nerve.setAttribute('stroke-dasharray', nl); el.nerve.setAttribute('stroke-dashoffset', nl*(1-np));
-    const place=(b,p,show)=>{ b.setAttribute('transform',`translate(${p[0].toFixed(1)},${p[1].toFixed(1)})`); b.setAttribute('opacity',show?1:0); };
-    place(el.bI, A.nerve[0], e>200);
-    place(el.bZ, Zp, e>1500);
-    place(el.bU, Up, e>2100);
-    place(el.bF, Fp, e>3000);
-    ['I','Z','U','F'].forEach((k,ix)=>document.getElementById('aRow'+k).classList.toggle('on', e>[200,1500,2100,3000][ix]));
-    document.getElementById('aPlay').disabled = e<3000;
+    const e=now-t0; let t=0;
+    if(cStart!==null){const c=now-cStart; t=c<600?ease(c/600):c<1200?1:c<1900?1-ease((c-1200)/700):0; if(c>=1900)cStart=null;}
+    const side=A.v==='side';
+    el.side.style.display=side?'':'none'; el.front.style.display=side?'none':'';
+    const pts=side?drawSide(A,t):drawFront(A,t);
+    const mo=e>2600?1:.35; (side?el.musS:el.musF).setAttribute('opacity',mo); if(!side) el.musFm.setAttribute('opacity',mo*.5);
+    const nl=el.nerve.getTotalLength(),np=clamp((e-200)/1200);
+    el.nerve.setAttribute('stroke-dasharray',nl); el.nerve.setAttribute('stroke-dashoffset',nl*(1-np));
+    const place=(b,p,show)=>{b.setAttribute('transform',`translate(${f1(p[0])},${f1(p[1])})`);b.setAttribute('opacity',show?1:0);};
+    place(el.bI,A.nerve[0],e>200); place(el.bZ,pts.Z,e>1500); place(el.bU,pts.U,e>2100); place(el.bF,pts.F,e>3000);
+    ['I','Z','U','F'].forEach((k,ix)=>document.getElementById('aRow'+k).classList.toggle('on',e>[200,1500,2100,3000][ix]));
+    document.getElementById('aPlay').disabled=e<3000;
     raf=requestAnimationFrame(draw);
   }
-
+  const NOTE={side:'Zjednodušené schéma z boku, polohy jsou orientační.',
+    front:'Zjednodušené schéma zepředu: sval je na obou stranách, nerv jen na jedné. Polohy jsou orientační.',
+    deep:'Průhled: dolní čelist a jařmový oblouk jsou jen naznačené čárkovaně, sval leží pod nimi. Polohy jsou orientační.'};
   function open(m){
-    w=m; if(!svg) build();
+    A=SPEC[m.name]; if(!A) return; if(!svg) build();
     document.getElementById('aName').textContent=m.name;
-    el.nerve.setAttribute('d', spline(ANIM[m.name].nerve));
+    document.getElementById('aNote').textContent=(A.deep?NOTE.deep:NOTE[A.v])+' Klepni na obrázek nebo na „Stáhnout sval“.';
+    el.nerve.setAttribute('d',spline(A.nerve));
     ['I','Z','U','F'].forEach((k,ix)=>document.getElementById('aTxt'+k).textContent=m.f[ix]||'—');
     document.getElementById('anim').hidden=false;
-    t0=performance.now(); cStart=null;
-    cancelAnimationFrame(raf); raf=requestAnimationFrame(draw);
+    t0=performance.now(); cStart=null; cancelAnimationFrame(raf); raf=requestAnimationFrame(draw);
   }
-  function close(){ document.getElementById('anim').hidden=true; cancelAnimationFrame(raf); raf=null; }
-  function contract(){ if(performance.now()-t0>=3000) cStart=performance.now(); }
-  function replay(){ t0=performance.now(); cStart=null; }
-  return {open, close, contract, replay};
+  function close(){document.getElementById('anim').hidden=true;cancelAnimationFrame(raf);raf=null;}
+  function contract(){if(performance.now()-t0>=3000)cStart=performance.now();}
+  function replay(){t0=performance.now();cStart=null;}
+  return {open,close,contract,replay,has:n=>!!SPEC[n]};
 })();
+const ANIM = new Proxy({}, {get:(o,n)=>Anim.has(n)});
 </script>
 
 <script>
